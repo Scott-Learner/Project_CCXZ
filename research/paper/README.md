@@ -1,6 +1,6 @@
 # ClockLift: Forecasting Across Horizons with a Fixed Duration of History
 
-[LaTeX source](clocklift.tex) · [Build instructions](BUILD.md) · [中文改进报告](../IMPROVEMENTS.zh.md)
+[English PDF](clocklift.pdf) · [中文 PDF](../IMPROVEMENTS.zh.pdf) · [LaTeX source](clocklift.tex) · [Build instructions](BUILD.md) · [中文改进报告](../IMPROVEMENTS.zh.md)
 
 ## Abstract
 

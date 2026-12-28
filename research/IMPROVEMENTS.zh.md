@@ -1,6 +1,6 @@
 # 从逐通道小波预训练到 ClockLift 的多步预测
 
-[英文论文](paper/README.md) · [LaTeX 源稿](paper/clocklift.tex)
+[中文 PDF](IMPROVEMENTS.zh.pdf) · [英文 PDF](paper/clocklift.pdf) · [英文论文](paper/README.md) · [LaTeX 源稿](paper/clocklift.tex)
 
 ## 1. 选型结论
 

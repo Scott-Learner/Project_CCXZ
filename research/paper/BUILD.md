@@ -8,7 +8,15 @@ The source targets the [ICLR 2026 author guide](https://iclr.cc/Conferences/2026
 latexmk -pdf -halt-on-error clocklift.tex
 ```
 
-References are embedded. Two passes of pdflatex also resolve the references. No model execution or dataset access is involved. The source has been checked structurally. PDF rendering, overflow and the nine-page main-text limit still need verification in a TeX environment. Run-level implementation details listed in the reproducibility statement are outside this documentation branch.
+References are embedded. Two passes of pdflatex also resolve the references. No model execution or dataset access is involved. The [English PDF](clocklift.pdf) contains 5 pages including references and the appendix. Run-level implementation details listed in the reproducibility statement are outside this documentation branch.
+
+## Chinese report
+
+The [Chinese PDF](../IMPROVEMENTS.zh.pdf) contains 5 pages. To typeset [its source](../IMPROVEMENTS.zh.tex) from the research directory, run the following with XeLaTeX, ctex and the Fandol fonts installed.
+
+```sh
+latexmk -xelatex -halt-on-error IMPROVEMENTS.zh.tex
+```
 
 ## Venue choice
 
