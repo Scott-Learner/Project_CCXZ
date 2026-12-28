@@ -1,0 +1,26 @@
+name: Inspect published course report
+on:
+  push:
+    branches: [docs/clocklift-ett]
+    paths: ['.github/workflows/clocklift-pdf.yml']
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ESE4380_CCXZ.pdf
+          sparse-checkout-cone-mode: false
+      - name: Read public project report
+        run: |
+          command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
+          pdfinfo ESE4380_CCXZ.pdf
+          pdftotext -layout ESE4380_CCXZ.pdf original.txt
+          python3 -c 'for i,t in enumerate(open("original.txt").read().split("\f")): print("ORIGINAL_PAGE",i+1); print(t)'
+          pdftoppm -scale-to 440 -png ESE4380_CCXZ.pdf orig
+          for page in orig-*.png; do echo "THUMB-$page-$(base64 -w0 "$page")"; done
