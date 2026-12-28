@@ -18,7 +18,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends texlive-xetex texlive-lang-chinese texlive-fonts-recommended texlive-latex-extra poppler-utils
-      - name: Typeset and check both PDFs
+      - name: Typeset and check print-ready PDFs
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/typeset"
