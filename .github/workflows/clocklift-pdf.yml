@@ -40,7 +40,10 @@ jobs:
             pdftoppm -scale-to 300 -png "$f.pdf" "$f"
           done
           grep -F '预训练' IMPROVEMENTS.zh.txt
-          grep -F 'Conclusion' clocklift.txt
+          python3 -c 's="".join(open("clocklift.txt").read().lower().split()); assert "conclusion" in s and "clocklift" in s'
+          for page in clocklift-*.png IMPROVEMENTS.zh-*.png; do
+            echo "PREVIEW-$page-$(base64 -w0 "$page")"
+          done
           cp clocklift.pdf "$GITHUB_WORKSPACE/research/paper/"
           cp IMPROVEMENTS.zh.pdf "$GITHUB_WORKSPACE/research/"
       - name: Commit only the two compiled PDFs
