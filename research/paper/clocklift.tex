@@ -96,7 +96,7 @@ For any target position $j$, the historical points at its weekly phase have indi
  N_L(j)=\left\lfloor\frac{j+L-1}{P}\right\rfloor-
          \left\lfloor\frac{j-1}{P}\right\rfloor.
 \]
-This count follows by restricting each index to $[t-L+1,t]$. For $L=3P$, it equals three at every lead. For $L=512$ and $P=672$, the first 160 targets have zero matches. Some later leads have one. Figure~\ref{fig:time} therefore concerns the beginning of the forecast. The degree of weekly coverage varies even within a single long target window.
+This count follows by restricting each index to $[t-L+1,t]$. For $L=3P$, it equals three at every lead. For $L=512$ and $P=672$, the first 160 targets have zero matches. Some later leads have one. Figure~\ref{fig:time} therefore concerns the beginning of the forecast. Weekly coverage can vary within a single long target window.
 
 \subsection{Reversible analysis and shared prediction}
 ClockLift has a global set of four trainable lifting scalars $\phi$ and neural forecasting parameters $\theta$ shared by the four horizon tasks within a dataset. Write $F_{\theta,\phi}(X_t;H)$ for the resulting forecast of length $H$. This notation identifies the requested output. It does not require that a shorter forecast be a prefix of a longer one.
@@ -223,7 +223,7 @@ WDformer has a macro MSE of 0.38600, close to the iTransformer value of 0.38313 
 
 \begin{table}[ht]
 \centering
-\caption{Primary comparison at the precision of the recorded ClockLift summaries. Gains are relative decreases from WPMixer. The macro gain uses the ratio of the two macro means.}
+\caption{Primary comparison at the precision of the recorded ClockLift summaries. Gains are relative decreases from WPMixer. Gains use the dataset rows before rounding the macro means.}
 \label{tab:primary}
 \begin{tabular}{lrrrrrr}
 \toprule
@@ -247,7 +247,7 @@ A second way to examine concentration is to group the differences by frequency. 
 
 \subsection{Controls and temporal generalization}
 \paragraph{Which unit wins?}
-The dataset-level direction holds across the three reported seeds. Comparing individual horizon tasks at seed 42 with the published WPMixer rows gives 14 joint wins out of 16. A separate local WPMixer training comparison gives 15 out of 16 for each seed. A later period of approximately 126 days, set aside before its evaluation, gives 14 out of 16 against the corresponding reference. These three counts use different denominators in the statistical sense, with different references, initializations or test periods. We report them separately. The retained summaries contain no per-horizon ClockLift values from which a reader could identify the two exceptions to the first count.
+The dataset-level direction holds across the three reported seeds. Comparing individual horizon tasks at seed 42 with the published WPMixer rows gives 14 joint wins out of 16. A separate local WPMixer training comparison gives 15 out of 16 for each seed. A later period of approximately 126 days, set aside before its evaluation, gives 14 out of 16 against the corresponding reference. The three comparisons involve different references, initializations or test periods. We report them separately. The retained summaries contain no per-horizon ClockLift values from which a reader could identify the two exceptions to the first count.
 
 \paragraph{Holding the sample budget fixed.}
 With 512 inputs for both methods, two of the four datasets retain a ClockLift lead in both mean metrics. The control adds eight hourly observations but removes 1,504 quarter-hourly observations. At the faster rate, three observations at every weekly phase become zero or one. At the same time, the predictor loses many examples of daily transitions and a longer estimate of the local level. This control cannot isolate weekly recurrence from those alternatives.
@@ -391,7 +391,7 @@ Leads & Horizon tasks & Relative weight per step & Total mass (\%)\\
 \end{tabular}
 \end{table}
 
-This difference arises before applying any explicit forecast-distance weighting. If a weighting profile $v_{j,H}$ is introduced, its normalized effective contribution is $\sum_{H\ge j}\pi_H v_{j,H}/\sum_{k=1}^H v_{k,H}$, with the denominator taken inside each summand. The effect of a loss function thus depends on how horizon tasks are sampled. A schedule emphasizing long horizons will partially offset the overlap of shorter targets.
+This difference arises before applying any explicit forecast-distance weighting. If a weighting profile $v_{j,H}$ is introduced, its effective contribution is $\sum_{H\ge j}\pi_H (v_{j,H}/\sum_{k=1}^H v_{k,H})$. The effect of a loss function thus depends on how horizon tasks are sampled. A schedule emphasizing long horizons will partially offset the overlap of shorter targets.
 
 \subsection{Origin sets and consistency}
 A series of length $T$ supplies $T-L-H+1$ contiguous windows if both input and target must fit inside it. With a 360-day training prefix and no stride greater than one, ETTh gives 8,041 possible windows at 96 steps and 7,417 at 720. ETTm gives 32,449 and 31,825. A common-origin comparison restricts every horizon to the 720-step origin set. A horizon-specific comparison can use the extra recent examples. The totals here are counts of possible windows, independent of any training sampler.
@@ -404,7 +404,7 @@ One way to check consistency at an origin $t$ is to compare two independently re
 An architecture that slices all forecasts from one common output will have $D=0$ identically. Parameter sharing alone need not have this property. Reporting this diagnostic with error by lead would distinguish a disagreement between forecasts from an error relative to the target.
 
 \subsection{Precision and aggregation}
-For each metric we compute $B=\sum_{d,H}b_{d,H}/16$ using published rows and compare with the recorded three-seed model mean $M$. The relative decrease is $100(B-M)/B$. For ETTh1, the WPMixer reference MSE is $(.347+.381+.382+.405)/4=.37875$. The four rounded ClockLift rows give .310005 and .356385 when averaged, differing from the recorded .31000 and .35638 by five millionths. Reference rows are printed to three decimals. Additional digits on their means describe arithmetic precision only.
+For each metric we compute $B=\sum_{d,H}b_{d,H}/16$ using published rows and compare with $M$, the mean of the four displayed three-seed dataset scores. The relative decrease is $100(B-M)/B$. For ETTh1, the WPMixer reference MSE is $(.347+.381+.382+.405)/4=.37875$. The four rounded ClockLift rows give .310005 and .356385 when averaged, differing from the recorded .31000 and .35638 by five millionths. Using .310005 yields a 2.284\% decrease, whereas using .31000 yields 2.285\%. The last digit of a reported percentage is sensitive to rounding. Reference rows are printed to three decimals. Additional digits on their means describe arithmetic precision only.
 
 \clearpage
 \section{Calendar-lag and wavelet diagnostics}\label{app:channels}
@@ -468,7 +468,7 @@ ETTh2 & HULL & 0.648 & 0.381 & 0.379 & 0.371 & 0.319 & 0.340 & 0.0032 & 4.564 \\
 ETTh2 & MUFL & 0.940 & 0.787 & 0.768 & 0.748 & 0.589 & 0.412 & 0.0002 & 0.706 \\
 ETTh2 & MULL & 0.612 & 0.193 & 0.178 & 0.204 & 0.184 & 0.222 & -0.0210 & 6.564 \\
 ETTh2 & LUFL & 0.931 & 0.792 & 0.764 & 0.738 & 0.707 & 0.656 & -0.0008 & 1.148 \\
-ETTh2 & LULL & 0.963 & 0.797 & 0.765 & 0.734 & 0.554 & 0.358 & $<0.0001$ & 0.192 \\
+ETTh2 & LULL & 0.963 & 0.797 & 0.765 & 0.734 & 0.554 & 0.358 & $-0.00002$ & 0.192 \\
 ETTh2 & OT & 0.930 & 0.825 & 0.820 & 0.811 & 0.813 & 0.788 & 0.0024 & 0.325 \\
 \midrule
 ETTm1 & HUFL & 0.799 & 0.714 & 0.700 & 0.672 & 0.662 & 0.659 & 0.0074 & 1.156 \\
@@ -503,7 +503,7 @@ We list the multivariate task entries behind the main comparison. The source of 
 
 \begin{table}[ht]
 \centering
-\caption{WPMixer, TimeMixer and TSMixer from source W, Table 2. Supervised PatchTST/64 from source P, Table 3. The two verified 512-step columns are WPMixer and PatchTST/64. Each cell gives MSE/MAE.}
+\caption{WPMixer, TimeMixer and TSMixer from source W, Table 2. Supervised PatchTST/64 from source P, Table 3. WPMixer and PatchTST/64 both receive 512 samples. Each cell gives MSE/MAE.}
 \small
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}lrcccc@{}}

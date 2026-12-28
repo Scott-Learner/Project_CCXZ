@@ -27,7 +27,7 @@ jobs:
           curl -fsSL --retry 3 https://raw.githubusercontent.com/ICLR/Master-Template/46ed6f4c6cef5b175dde23639e77d44c3463b230/iclr2026.zip -o iclr.zip
           test "$(git hash-object iclr.zip)" = "868f74ea316b901f30ed8bfaaba59ad82c3ada12"
           unzip -j iclr.zip '*iclr2026_conference.sty' -x '*__MACOSX*'
-          for pass in 1 2; do
+          for pass in 1 2 3 4; do
             pdflatex -no-shell-escape -halt-on-error -interaction=nonstopmode clocklift.tex
 
           done
@@ -35,7 +35,7 @@ jobs:
             pdfinfo "$f.pdf"
             pdftotext -layout "$f.pdf" "$f.txt"
             grep -F 0.31000 "$f.txt"
-            grep -E 'Overfull|Missing character|undefined' "$f.log" || true
+            grep -E 'Overfull|Missing character|undefined|Label.s. may have changed' "$f.log" || true
             python3 -c 'import sys; print([len(s.strip()) for s in open(sys.argv[1]).read().split("\f") if s])' "$f.txt"
             python3 -c 'for i,s in enumerate(open("clocklift.txt").read().split("\f")): print("PAGE:",i+1, s.strip()[:130].replace("\n"," "),s.strip()[-90:].replace("\n"," "))'
             pdftoppm -scale-to 360 -png "$f.pdf" "$f"
