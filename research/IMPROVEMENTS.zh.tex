@@ -1,0 +1,112 @@
+\documentclass[UTF8,10pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=22mm,headheight=16pt,headsep=6mm]{geometry}
+\usepackage{amsmath,booktabs,tabularx,fancyhdr,xcolor,hyperref}
+\definecolor{ink}{HTML}{16334B}
+\definecolor{accent}{HTML}{00695E}
+\hypersetup{colorlinks=true,urlcolor=accent,pdftitle={从逐通道小波预训练到 ClockLift 的多步预测}}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\color{ink}\sffamily ClockLift \quad / \quad ETT}
+\fancyhead[R]{\color{ink}\small 时序预测研究}\fancyfoot[C]{\thepage}
+\ctexset{section={format=\Large\bfseries\color{ink},beforeskip=9pt,afterskip=6pt},subsection={format=\large\bfseries\color{accent},beforeskip=7pt,afterskip=5pt}}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{3em}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.18}
+\setlength{\tabcolsep}{4pt}
+\raggedbottom
+\begin{document}
+{\LARGE\bfseries\color{ink} 从逐通道小波预训练到 ClockLift 的多步预测\par}
+\section*{1. 选型结论}
+保留 \textbf{ClockLift V12（mse21）} 作为主模型。每个数据集训练一套预测网络，四个预测长度共用参数。输入覆盖 21 天，lifting 变换只有四个全局共享的可学习参数。选择依据是三种子结果、等输入长度对照和额外时间外检验能放在一起解释。距离加权的 V15 有更低的汇总误差，但现有摘要没有给出同等完整的逐种子和时间外对照，单独作为损失实验。\par
+旧方案里有一个值得保留的发现。逐通道预训练确实缓解了直接训练可学习小波时的误差，尤其在长预测上。但相同日志里的固定小波 WPMixer 仍然很强。真正影响研究结论的是表示学习的目标、参数的共享范围和实际可见的历史时长。\par
+\section*{2. 旧方案的实际表现}
+下表从 \href{https://github.com/Scott-Learner/Project_CCXZ/blob/0ba8198bce9f73e5b192a697f971961cadef2b5f/result_long_term_forecast.txt}{开发分支的预测日志} 重算。每格为 MSE / MAE，越低越好。每个数据集等权平均 96、192、336、720 四个预测长度，输入均为 512 步。使用连续完整的三模型对照，ETTh1 的 LWPTMixer 取 \nolinkurl{ll0}、\nolinkurl{fc1} 记录，排除 \nolinkurl{ll48} 和 Quick Test。相同的 WPMixer 行只计一次。表中保留五位小数用于核算，旧日志部分原始值只有三位小数。\par
+\begin{center}\small\begin{tabular}{@{}lrrr@{}}\toprule
+\color{ink}数据集 & WPMixer 同期记录 & LWPTMixer 直接训练 & PretrainedWPMixer \\
+\midrule
+ETTh1 & 0.41828 / 0.43574 & 0.44700 / 0.46175 & 0.41925 / 0.43625 \\
+ETTh2 & 0.35782 / 0.40178 & 0.39000 / 0.42825 & 0.36950 / 0.41150 \\
+ETTm1 & 0.35766 / 0.38152 & 0.38500 / 0.40900 & 0.36550 / 0.38600 \\
+ETTm2 & 0.27191 / 0.32810 & 0.30050 / 0.35575 & 0.27875 / 0.33550 \\
+宏平均 & \textbf{0.35142 / 0.38679} & 0.38063 / 0.41369 & 0.35825 / 0.39231 \\
+\bottomrule\end{tabular}\end{center}
+预训练版相对直接训练版在 \textbf{15/16} 个任务上同时降低 MSE 和 MAE。例外是 ETTh1 的 96 步，MSE 从 0.363 变为 0.365，MAE 从 0.412 降到 0.395。相对同一日志的 WPMixer，预训练版仅在 \textbf{ETTh1 的 336 步} 同时获胜，得到 0.425 / 0.439，对照为 0.43762 / 0.44776。\par
+\begin{center}\small\begin{tabular}{@{}lrr@{}}\toprule
+\color{ink}预测长度 & 直接训练减去预训练的 MSE & 直接训练减去预训练的 MAE \\
+\midrule
+96 & 0.00850 & 0.01675 \\
+192 & 0.01375 & 0.01500 \\
+336 & 0.02950 & 0.02350 \\
+720 & 0.03775 & 0.03025 \\
+\bottomrule\end{tabular}\end{center}
+四组数据平均后，720 步的 MSE 差值约为 96 步的 4.4 倍。这个规律与冻结前端有助于稳定长程预测的解释相容。两条路径的模型配置也有差异，日志没有给出配对种子，无法单独估计冻结或预训练的因果贡献。\par
+\clearpage
+\section*{3. 模型结构与训练流程}
+\begin{center}\small\begin{tabularx}{\linewidth}{@{}lYYY@{}}\toprule
+\color{ink}环节 & LWPTMixer & PretrainedWPMixer & ClockLift 主模型 \\
+\midrule
+表示 & 默认逐通道可学习分解，分辨率分支分别预测 & 逐通道载入小波，默认冻结，保留分辨率分支 & 全局共享四参数可逆 lifting \\
+预训练 & 预测入口直接训练 & 历史窗口重构和系数稀疏，存储通道权重 & 主配方没有单独的重构预训练阶段 \\
+监督训练 & 每个预测长度独立拟合 & 每个预测长度单独训练预测器 & 每个数据集一套共享网络，联合覆盖四个长度 \\
+监督目标 & 时域 MSE & 时域 MSE & 时域 MSE，距离加权单列消融 \\
+ETT 历史 & 512 步 & 512 步 & 小时 504 步，15 分钟 2,016 步 \\
+参数共享 & 频带和预测长度各有专用部分 & 前端可复用，预测器按长度分开 & 变换全局共享，预测器跨长度共享，总计 2,904 或 4,136 个训练参数 \\
+\bottomrule\end{tabularx}\end{center}
+\subsection*{3.1 预训练究竟在学什么}
+仓库中存在两条容易混淆的路径。\par
+\textbullet\ \href{https://github.com/Scott-Learner/Project_CCXZ/blob/02dcd83798365819bc7d237401b63060fe315a11/exp/exp_autoencoding.py#L271-L315}{主分支自编码器} 的训练循环从生成器获取带高斯噪声的阶梯信号。生成器也产生干净目标，但损失比较的是重构值和带噪输入。即使\href{https://github.com/Scott-Learner/Project_CCXZ/blob/02dcd83798365819bc7d237401b63060fe315a11/scripts/autoencoding/NeuralDWAV_autoencoding.sh}{脚本}写有 ETTh1，也不能据此推断使用了真实的 ETTh1 预测窗口或干净监督。\par
+\textbullet\ \href{https://github.com/Scott-Learner/Project_CCXZ/blob/0ba8198bce9f73e5b192a697f971961cadef2b5f/exp/exp_autoencoding.py#L274-L348}{开发分支自编码器} 读取训练窗口，按通道归一化，为每个通道保留独立模型，以 Adam 优化各通道损失之和，按验证损失保存并行检查点。把多个通道保存在同一个文件里并不意味着共享滤波器。\par
+令 $z$ 为实际送入变换的单通道窗口，$T$ 为分析变换，$S$ 为合成变换。两者的\href{https://github.com/Scott-Learner/Project_CCXZ/blob/0ba8198bce9f73e5b192a697f971961cadef2b5f/exp/exp_autoencoding.py#L61-L71}{预训练目标}可概括为\par
+\[
+L_{pre}=\operatorname{mean}|S(T(z))-z|+\lambda\,\operatorname{mean}|T(z)|.
+\]
+第一项要求保留当前窗口，第二项偏好幅度小的系数。周期较弱但对下一轮峰值有用的细节，也会受到同样的惩罚。若变换已满足严格可逆且保留全部系数，第一项理论上恒为零，不能在不同可逆变换之间决定哪一个最适合预测。这解释了为什么主模型让未来误差直接决定变换参数。\par
+\clearpage
+\subsection*{3.2 从预训练到监督训练的两个实现风险}
+\href{https://github.com/Scott-Learner/Project_CCXZ/blob/0ba8198bce9f73e5b192a697f971961cadef2b5f/models/PretrainedWPMixer.py#L81-L136}{预训练模型加载器} 对并行检查点采用非严格加载。某通道未加载成功时，路径允许保留初始化值，并继续执行默认冻结。复核旧实验应检查每通道的缺失键、额外键和实际更新参数。这里只能确认代码允许该路径，无法断言某次实验触发了它。\par
+\href{https://github.com/Scott-Learner/Project_CCXZ/blob/02dcd83798365819bc7d237401b63060fe315a11/models/LWPTMixer.py#L243-L272}{旧预测核心} 把预测系数与历史系数拼接后，按输入频带长度截尾，再逆变换并截取目标长度。若输入 512、目标 720，按输入系数长度保留的数据可能不足以恢复 720 步。仅对较短的结果取末尾 720 个位置不会补出缺失部分。需要同时核对各频带有效长度、逆变换输出形状和目标起点。开发分支有 720 步数值，历史日志与当前可读代码之间缺少逐次运行的版本绑定，因此不能把这处风险认定为旧分数的原因。\par
+\subsection*{3.3 主模型的监督信号}
+设偶数位与奇数位序列为 $e,o$。典型 lifting 先计算细节 $d=o-P(e)$，再更新近似 $a=e+U(d)$。逆向依次计算 $e=a-U(d)$ 和 $o=d+P(e)$。在边界处理一致时，两次代入即可还原输入。这是可逆性的原理，不能据此推断四个参数的具体卷积位置，也不能保证预测误差经逆变换后不被放大。\par
+主模型让四个预测长度共同训练一个网络。对长度 $H$、通道数 $C$ 的预测，普通监督误差为\par
+\[
+L_H=\frac{1}{HC}\sum_{j=1}^{H}\sum_{c=1}^{C}(\hat y_{j,c}-y_{j,c})^2.
+\]
+旧方案的\href{https://github.com/Scott-Learner/Project_CCXZ/blob/0ba8198bce9f73e5b192a697f971961cadef2b5f/exp/exp_long_term_forecasting.py#L33-L39}{预测训练器}也使用 MSE。关键差别在于梯度能更新哪些参数。冻结前端时，未来误差只能调整后续预测器。全局共享时，不同长度的任务都能影响同一组变换参数。代价是短期突变与远期周期的梯度可能相互干扰。跨长度共享也不自动保证各输出的重叠前缀完全相同。\par
+\section*{4. 损失函数与选型}
+\begin{center}\small\begin{tabular}{@{}lrrl@{}}\toprule
+\color{ink}配方 & MSE & MAE & 证据用途 \\
+\midrule
+V12，21 天，普通 MSE & 0.31000 & 0.35638 & 三种子主结果 \\
+V15，距离加权 & 0.30942 & 0.35543 & 探索性损失实验 \\
+\bottomrule\end{tabular}\end{center}
+相对主结果的绝对差为 0.00058 和 0.00095，约为 0.19\% 和 0.27\%。距离加权改变预测位置对总梯度的贡献。它与跨长度采样叠加后，可能让某些位置被反复强调。若四个长度使用同一起点，前 96 步出现在全部目标中，第 337 到 720 步只出现在最长目标中。要解释损失收益，需要同时知道长度采样和位置权重。现有摘要未保留具体权重函数和配对方差，不能从两项均值推出最优衰减形式或显著性。\par
+\clearpage
+\section*{5. 泛化与公平比较}
+主对照取 \href{https://arxiv.org/pdf/2412.17176v1#page=6}{WPMixer 论文 v1 表 2} 逐任务数据。\href{https://arxiv.org/pdf/2412.17176v1#page=10}{表 7}显示四组 ETT 的最优输入均为 512 步。表中误差依次为 MSE / MAE。这里的 WPMixer 与第 2 节历史日志、后续本机重训分别计分。\par
+\begin{center}\small\begin{tabular}{@{}lrrrr@{}}\toprule
+\color{ink}数据集 & WPMixer 论文 & ClockLift 三种子 & MSE 降幅 & MAE 降幅 \\
+\midrule
+ETTh1 & 0.37875 / 0.40875 & 0.37284 / 0.39954 & 1.56\% & 2.25\% \\
+ETTh2 & 0.30850 / 0.37000 & 0.30581 / 0.35760 & 0.87\% & 3.35\% \\
+ETTm1 & 0.33600 / 0.37325 & 0.32889 / 0.36869 & 2.12\% & 1.22\% \\
+ETTm2 & 0.24575 / 0.30700 & 0.23248 / 0.29971 & 5.40\% & 2.37\% \\
+宏平均 & 0.31725 / 0.36475 & \textbf{0.31000 / 0.35638} & \textbf{2.28\%} & \textbf{2.29\%} \\
+\bottomrule\end{tabular}\end{center}
+总体降幅按宏均值之比计算。ClockLift 宏平均沿用实验汇总值，已展示的四行四舍五入后再平均为 0.310005 / 0.356385。旧日志的预训练模型为 0.35825 / 0.39231。两批记录在输入信息、训练方式和种子汇总上不同，二者之差只能描述整套方案的差距。\par
+\textbf{时间跨度。} 小时数据从 512 步变为 504 步，少了 8 小时。15 分钟数据从约 5.33 天变成 21 天，新增 1,504 个观测，能看到过去三周的同一星期、同一时刻。ETTm2 占四组 MSE 差值总和的 45.8\%。去掉它，其他三组仍有约 1.54\% 的平均 MSE 优势。双方都固定 512 步时，只有两个数据集仍在均值上双胜。不能把 21 天方案的全部收益归于小波。\par
+\clearpage
+\textbf{泛化的不同层次。}\par
+\begin{center}\small\begin{tabularx}{\linewidth}{@{}lYY@{}}\toprule
+\color{ink}检验 & 已有观察 & 解释边界 \\
+\midrule
+随机初始化 & 三个种子在四组数据集均值上都双胜论文对照 & 没有逐种子方差，不能给出置信区间 \\
+逐项比较 & 种子 42 对论文为 14/16，对后续本机重训的 WPMixer 三个种子各为 15/16 & 数据集均值获胜允许部分预测长度落后 \\
+时间外 & 预留约 126 天的额外检验为 14/16 & 同一数据源的未来时间段，不能代替异地验证 \\
+跨数据集 & Weather 有收益，Electricity 未胜 WPMixer & 说明配方迁移效果不一致，不能声称权重零样本迁移 \\
+结构消融 & 学习滤波器相对固定 Haar 有小幅稳定收益，直接时域网络仍有竞争力 & 可逆性有数学保证，净预测收益需与等上下文的强基线比较 \\
+\bottomrule\end{tabularx}\end{center}
+\textbf{后续向前验证。} 另一组门控实验在两个时间起点上给出不同排序。原网络相对仿射门的双胜数从 2/16 变为 11/16，拟合 36 个常数的方案在两段都有更低的平均 MSE。第二个来源的 LULL 通道波动达到训练期的约 14 至 15 倍。七列均计分，波动变大时平方误差会更受极端残差影响。摘要没有完整的逐通道误差分解，不能据此认定 LULL 单独导致排名反转，也不能把这组实验计入主模型的胜场。\par
+\section*{6. 应保留的结论与复核范围}
+值得保留的基础是可逆分解、跨长度共享、按实际时间定义输入，以及固定 Haar、直接时域和固定 512 步三种对照。距离加权保留为独立实验。现有证据不足以用更复杂的门控替代主方案。\par
+最有区分力的下一组对照是在相同窗口、相同时间起点和相同训练预算下，分别给直接时域、固定 Haar、学习 lifting 和 WPMixer 使用 512 步与 21 天历史。在每个窗口内比较结构差异，再对同一结构比较窗口差异。按通道及预测距离分组报告误差，可检验收益来自周期覆盖、局部细节还是少数大残差。这是待检验设计，未计入上面的结果。\par
+\textbf{资料范围。} 旧方案结构与损失来自上文固定版本的代码，旧分数来自开发分支日志。ClockLift 的主结果、消融和时间外记录取自已完成的研究汇总，门控讨论取自后续向前验证摘要。主方案在已观察过标准测试结果后选出，标准分数具有探索性。原研究分支记录的入口为 \nolinkurl{scripts/long_term_forecast/ETT_script/ClockLift.sh mse21 42}，逐项表为 \nolinkurl{research/results/metrics.csv}。本报告分支未包含这些本地文件。没有重新训练、补算未记录的逐任务成绩或推断缺失的超参数。\par
+\end{document}
