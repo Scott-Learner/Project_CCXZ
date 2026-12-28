@@ -1,25 +1,57 @@
-name: Verify ETT descriptive statistics
+name: Build extended ClockLift study
 on:
   push:
     branches: [docs/clocklift-ett]
     paths: ['.github/workflows/clocklift-pdf.yml']
 permissions:
-  contents: read
+  contents: write
 jobs:
-  read:
+  publish:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          sparse-checkout: |
-            research/paper/ett_context.py
-          sparse-checkout-cone-mode: false
-      - name: Inspect training period only
+          sparse-checkout: research
+      - name: Install CPU typesetting tools
         run: |
-          for name in ETTh1 ETTh2 ETTm1 ETTm2; do
-            curl -fsSL --retry 3 "https://raw.githubusercontent.com/zhouhaoyi/ETDataset/1d16c8f4f943005d613b5bc962e9eeb06058cf07/ETT-small/$name.csv" -o "$name.csv"
-            git hash-object "$name.csv"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends texlive-fonts-recommended texlive-latex-extra poppler-utils
+      - name: Typeset and check report
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/typeset"
+          cp research/paper/clocklift.tex "$RUNNER_TEMP/typeset"
+          cd "$RUNNER_TEMP/typeset"
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/ICLR/Master-Template/46ed6f4c6cef5b175dde23639e77d44c3463b230/iclr2026.zip -o iclr.zip
+          test "$(git hash-object iclr.zip)" = "868f74ea316b901f30ed8bfaaba59ad82c3ada12"
+          unzip -j iclr.zip '*iclr2026_conference.sty' -x '*__MACOSX*'
+          for pass in 1 2; do
+            pdflatex -no-shell-escape -halt-on-error -interaction=nonstopmode clocklift.tex
+
           done
-          python3 research/paper/ett_context.py .
+          for f in clocklift; do
+            pdfinfo "$f.pdf"
+            pdftotext -layout "$f.pdf" "$f.txt"
+            grep -F 0.31000 "$f.txt"
+            grep -E 'Overfull|Missing character|undefined' "$f.log" || true
+            python3 -c 'import sys; print([len(s.strip()) for s in open(sys.argv[1]).read().split("\f") if s])' "$f.txt"
+            python3 -c 'for i,s in enumerate(open("clocklift.txt").read().split("\f")): print("PAGE:",i+1, s.strip()[:130].replace("\n"," "),s.strip()[-90:].replace("\n"," "))'
+            pdftoppm -scale-to 360 -png "$f.pdf" "$f"
+          done
+
+          python3 -c 's="".join(open("clocklift.txt").read().lower().split()); assert "conclusion" in s and "clocklift" in s'
+          for page in clocklift-*.png; do
+            echo "PREVIEW-$page-$(base64 -w0 "$page")"
+          done
+          cp clocklift.pdf "$GITHUB_WORKSPACE/research/paper/"
+
+      - name: Publish verified paper
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -f research/paper/clocklift.pdf
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'docs: publish extended ClockLift study PDF'
+          gh auth setup-git
+          git push origin HEAD:refs/heads/docs/clocklift-ett
